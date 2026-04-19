@@ -57,8 +57,12 @@ USB CLI와 BLE GATT는 최종적으로 같은 `cli_dispatch()` 경로를 탄다.
 - 최신 펌웨어에서 아래가 모두 성공:
   - `config dump`
   - `config set name`
-  - `config set interval`
+  - `config set interval` — 런타임 적용은 재부팅 시점 (부팅 시 dht22 샘플 주기에 반영)
   - 재연결 후 설정 유지
+
+## 빌드 함정
+
+- 루트 `VERSION` 파일은 `CMAKE_CONFIGURE_DEPENDS` 에 등록되어 있다. 이게 빠지면 VERSION 만 수정한 뒤 `idf.py build` 를 해도 ninja 가 cmake 를 재호출하지 않아 `APP_VERSION` 매크로가 stale 한 채로 박혀 `about` 응답이 옛 버전을 그대로 보여준다.
 
 ## 남은 제약
 

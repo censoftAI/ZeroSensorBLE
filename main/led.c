@@ -14,15 +14,32 @@ static const char *TAG = "led";
 
 static led_strip_handle_t s_strip;
 static atomic_int s_state = ATOMIC_VAR_INIT(LED_STATE_IDLE);
+static atomic_bool s_sample_pending = ATOMIC_VAR_INIT(false);
+
+#define LED_SAMPLE_BLINK_MS 100
 
 void led_set_state(led_state_t state)
 {
     atomic_store(&s_state, (int)state);
 }
 
+void led_signal_sample(void)
+{
+    atomic_store(&s_sample_pending, true);
+}
+
 static void led_task(void *arg)
 {
     while (1) {
+        // 센서 측정 이벤트가 도착했으면 짧게 녹색 깜박임. flag 는 한 번에 비움.
+        if (atomic_exchange(&s_sample_pending, false)) {
+            led_strip_set_pixel(s_strip, 0, 0, 32, 0);  // R=0 G=32 B=0
+            led_strip_refresh(s_strip);
+            vTaskDelay(pdMS_TO_TICKS(LED_SAMPLE_BLINK_MS));
+            // continue 후 다음 loop 에서 IDLE/CONNECTED 패턴으로 자연 복귀
+            continue;
+        }
+
         led_state_t st = (led_state_t)atomic_load(&s_state);
 
         if (st == LED_STATE_CONNECTED) {

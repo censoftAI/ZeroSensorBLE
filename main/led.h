@@ -9,4 +9,9 @@ typedef enum {
 void led_init(void);
 void led_set_state(led_state_t state);
 
+// 센서 측정 성공 등 짧은 이벤트 알림. led_task 가 다음 사이클에
+// 약 100ms 동안 녹색을 깜박이고 원래 상태 패턴으로 복귀한다.
+// 호출 측은 blocking 되지 않는다.
+void led_signal_sample(void);
+
 #endif // LED_H

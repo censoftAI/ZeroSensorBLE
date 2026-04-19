@@ -10,6 +10,7 @@
 #include "dht22.h"
 
 static const char *TAG = "main";
+static const uint32_t CLI_TASK_STACK_SIZE = 8192;
 
 void app_main(void)
 {
@@ -24,11 +25,11 @@ void app_main(void)
     // BLE 초기화 및 광고 시작
     ble_init();
 
-    // DHT22 온습도 센서 초기화 (기본 GPIO3, 2.5초 주기 측정)
+    // DHT22 온습도 센서 초기화 (측정 주기는 config 의 `interval` 키에서 로드)
     dht22_init();
 
     // CLI 태스크 생성 (USB Serial/JTAG)
-    xTaskCreate(cli_task, "cli_task", 4096, NULL, 5, NULL);
+    xTaskCreate(cli_task, "cli_task", CLI_TASK_STACK_SIZE, NULL, 5, NULL);
 
     ESP_LOGI(TAG, "System ready");
 }

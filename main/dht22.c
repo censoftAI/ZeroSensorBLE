@@ -3,11 +3,15 @@
 #include <string.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <stdlib.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/gpio.h"
 #include "esp_rom_sys.h"
 #include "esp_log.h"
+
+#include "led.h"
+#include "config.h"
 
 static const char *TAG = "dht22";
 
@@ -17,6 +21,7 @@ static const char *TAG = "dht22";
 #define DHT22_LEVEL_TIMEOUT_US   1000
 #define DHT22_SAMPLE_INTERVAL_MS 2500
 #define DHT22_SWITCH_AFTER_FAILS   3
+#define DHT22_INITIAL_RETRY_MS   500
 
 // FreeRTOS 크리티컬 섹션 뮤텍스
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -26,6 +31,7 @@ static dht22_data_t s_last      = {0};
 static bool         s_has_data  = false;
 static int          s_active_gpio = DHT22_GPIO;
 static size_t       s_probe_idx = 0;
+static uint32_t     s_sample_interval_ms = DHT22_SAMPLE_INTERVAL_MS;
 
 // 현재 배선 오해를 줄이기 위해 초기 실패 시 순차적으로 fallback 탐색
 static const int s_probe_pins[] = { DHT22_GPIO, 4, 2 };
@@ -173,7 +179,7 @@ static esp_err_t dht22_read_once(dht22_data_t *out)
 
 static void dht22_task(void *arg)
 {
-    // 첫 측정 전 안정화 대기
+    // 첫 측정 전 안정화 대기 (DHT22 파워업).
     vTaskDelay(pdMS_TO_TICKS(2000));
     int consecutive_timeouts = 0;
 
@@ -185,6 +191,7 @@ static void dht22_task(void *arg)
             s_last     = reading;
             s_has_data = true;
             consecutive_timeouts = 0;
+            led_signal_sample();
 
             // ESP_LOGI(TAG, "temp=%.1f°C  humi=%.1f%%",
             //          reading.temperature, reading.humidity);
@@ -199,8 +206,11 @@ static void dht22_task(void *arg)
             }
         }
 
-        // DHT22 최소 샘플링 간격 2초, 여유를 두어 2.5초
-        vTaskDelay(pdMS_TO_TICKS(DHT22_SAMPLE_INTERVAL_MS));
+        // 첫 데이터를 받기 전까지는 짧게 backoff 해서 부팅 직후 데이터 공백을 줄인다.
+        // (실측: 첫 read 는 거의 매번 timeout 이고 두 번째 read 부터 성공.)
+        // 한 번이라도 성공하면 config 의 interval 값을 그대로 사용.
+        uint32_t delay_ms = s_has_data ? s_sample_interval_ms : DHT22_INITIAL_RETRY_MS;
+        vTaskDelay(pdMS_TO_TICKS(delay_ms));
     }
 }
 
@@ -208,6 +218,7 @@ static void dht22_task(void *arg)
 
 void dht22_init(void)
 {
+    // 1. GPIO 를 먼저 configure 해서 라인을 idle HIGH 로 풀업.
     s_active_gpio = DHT22_GPIO;
     s_probe_idx = 0;
     for (size_t i = 0; i < s_probe_pin_count; ++i) {
@@ -218,8 +229,24 @@ void dht22_init(void)
     }
     dht22_configure_gpio(s_active_gpio);
 
+    // 2. config 에서 측정 주기 로드 (없으면 기본값, 2000 미만은 clamp).
+    uint32_t interval_ms = DHT22_SAMPLE_INTERVAL_MS;
+    char interval_buf[16];
+    if (config_get_copy("interval", interval_buf, sizeof(interval_buf)) == ESP_OK) {
+        int v = atoi(interval_buf);
+        if (v > 0) interval_ms = (uint32_t)v;
+    }
+    if (interval_ms < 2000) {
+        ESP_LOGW(TAG, "interval %lums below DHT22 minimum, clamping to 2000ms",
+                 (unsigned long)interval_ms);
+        interval_ms = 2000;
+    }
+    s_sample_interval_ms = interval_ms;
+
+    // 3. 측정 태스크 생성.
     xTaskCreate(dht22_task, "dht22_task", 2048, NULL, 4, NULL);
-    ESP_LOGI(TAG, "DHT22 init done (GPIO%d, fallback: GPIO4/GPIO2)", s_active_gpio);
+    ESP_LOGI(TAG, "DHT22 init done (GPIO%d, fallback: GPIO4/GPIO2, interval=%lums)",
+             s_active_gpio, (unsigned long)s_sample_interval_ms);
 }
 
 esp_err_t dht22_get_last(dht22_data_t *out)

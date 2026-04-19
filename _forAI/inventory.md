@@ -61,9 +61,11 @@ ZeroSensorBLE/
 - `main/led.c`
   - 미연결: 빨간색 점멸
   - 연결: 파란색 점등
+  - `led_signal_sample()` — 외부 task 가 호출하면 다음 사이클에 녹색 100ms 깜박임 후 원래 패턴 복귀 (atomic flag, non-blocking)
 - `main/dht22.c`
   - GPIO3 기본
   - 주기 측정 후 최신값 캐시
+  - `dht22_init()` — 부팅 시 config 의 `interval` 키에서 측정 주기 로드 (기본 2500ms, 2000 미만은 clamp)
 
 ## Current test coverage
 
