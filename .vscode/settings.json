@@ -1,0 +1,8 @@
+{
+    "idf.extensionActivationMode": "always",
+    "idf.currentSetup": "C:\\Users\\gbox3d\\esp\\v5.4\\esp-idf",
+    "idf.buildPathWin": "${workspaceFolder}\\build",
+    "idf.portWin": "COM57",
+    "idf.monitorBaudRate": 115200,
+    "idf.flashType": "UART"
+}

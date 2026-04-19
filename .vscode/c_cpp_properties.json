@@ -1,0 +1,12 @@
+{
+  "configurations": [
+    {
+      "name": "ESP-IDF",
+      "compileCommands": "${workspaceFolder}/build/compile_commands.json",
+      "compilerPath": "${env:USERPROFILE}/.espressif/tools/riscv32-esp-elf/esp-14.2.0_20241119/riscv32-esp-elf/bin/riscv32-esp-elf-gcc.exe",
+      "intelliSenseMode": "windows-gcc-x64",
+      "cStandard": "gnu17"
+    }
+  ],
+  "version": 4
+}
